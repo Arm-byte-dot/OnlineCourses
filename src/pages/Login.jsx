@@ -5,10 +5,33 @@ import SocialAuthButtons from '../components/SocialAuthButtons'
 
 const Login = () => {
   const [message, setMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    setMessage('Sign-in is not available yet. Please try again later.')
+    if (isSubmitting) return
+
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
+    setMessage('')
+    setIsSubmitting(true)
+    try {
+      const response = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      })
+      const result = await response.json().catch(() => null)
+      if (!result) throw new Error('Login is unavailable right now. Please try again.')
+      if (!response.ok) throw new Error(result.message)
+
+      form.reset()
+      setMessage(result.message)
+    } catch (error) {
+      setMessage(error instanceof TypeError ? 'Could not connect. Please try again.' : error.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -17,7 +40,7 @@ const Login = () => {
 
       <main className="login-main">
         <h1 className="login-title">Log in</h1>
-        <form className="login-card" onSubmit={handleSubmit} onChange={() => setMessage('')}>
+        <form className="login-card" onSubmit={handleSubmit} onChange={() => setMessage('')} aria-busy={isSubmitting}>
           <label className="login-label" htmlFor="login-email">Email</label>
           <input
             id="login-email"
@@ -34,9 +57,12 @@ const Login = () => {
             type="password"
             autoComplete="current-password"
             placeholder="Password..."
+            maxLength={128}
             required
           />
-          <button className="login-submit" type="submit">Log in</button>
+          <button className="login-submit" type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Logging in...' : 'Log in'}
+          </button>
           {message && <p className="login-message" role="status">{message}</p>}
         </form>
 
