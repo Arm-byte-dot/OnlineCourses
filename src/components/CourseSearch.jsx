@@ -1,18 +1,16 @@
 import { useState } from 'react'
-import { courses } from '../data/content'
+import { useNavigate } from 'react-router-dom'
 
 const CourseSearch = () => {
   const [query, setQuery] = useState('')
-  const [isResultsOpen, setIsResultsOpen] = useState(false)
-  const searchQuery = query.trim()
-
-  const matchingCourses = courses.filter((course) => (
-    course.title.toLowerCase().includes(searchQuery.toLowerCase())
-  ))
+  const navigate = useNavigate()
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    setIsResultsOpen(true)
+    const searchQuery = query.trim()
+    if (!searchQuery) return
+
+    navigate(`/courses?${new URLSearchParams({ q: searchQuery })}`)
   }
 
   return (
@@ -29,14 +27,8 @@ const CourseSearch = () => {
           placeholder="Search for courses..."
           autoComplete="off"
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setIsResultsOpen(event.target.value.trim().length > 0)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setIsResultsOpen(false)
-          }}
-          aria-controls={isResultsOpen ? 'course-search-results' : undefined}
+          onChange={(event) => setQuery(event.target.value)}
+          required
         />
         <button className="course-search__button" type="submit" aria-label="Search courses">
           <svg
@@ -54,34 +46,6 @@ const CourseSearch = () => {
         </button>
       </form>
 
-      <div className="course-search__label" role="status">
-        {isResultsOpen && `${matchingCourses.length} ${matchingCourses.length === 1 ? 'course' : 'courses'} found.`}
-      </div>
-
-      {isResultsOpen && (
-        <section className="course-search-results" id="course-search-results" aria-labelledby="course-search-results-title">
-          <h2 className="course-search-results__title" id="course-search-results-title">
-            {searchQuery ? `Results for “${searchQuery}”` : 'All courses'}
-          </h2>
-          {matchingCourses.length > 0 ? (
-            <ul className="course-search-results__list">
-              {matchingCourses.map((course) => (
-                <li className="course-search-results__item" key={course.title}>
-                  <img className="course-search-results__image" src={course.image} alt="" />
-                  <div>
-                    <h3 className="course-search-results__name">{course.title}</h3>
-                    <p className="course-search-results__rating">Rated {course.rating} out of 5</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="course-search-results__empty">
-              No courses found. Try JavaScript, C++, or UI/UX.
-            </p>
-          )}
-        </section>
-      )}
     </div>
   )
 }

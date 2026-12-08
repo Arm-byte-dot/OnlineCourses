@@ -6,6 +6,17 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 // The React forms send their values to the request handler below.
 const dataDirectory = new URL('../data/', import.meta.url)
 const usersFile = new URL('users.json', dataDirectory)
+const sessions = new Map()
+const sessionLifetime = 7 * 24 * 60 * 60 * 1000
+
+function sessionToken(request) {
+  return request.headers.cookie?.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith('devnest_session='))?.slice('devnest_session='.length)
+}
+
+function sessionCookie(request, token, maxAge) {
+  return `devnest_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${request.socket?.encrypted ? '; Secure' : ''}`
+}
 
 function accountError(message, status = 400) {
   return Object.assign(new Error(message), { status })
@@ -39,7 +50,13 @@ function normalizeEmail(email) {
 }
 
 function accountDetails(user) {
-  return { id: user.id, firstName: user.firstName, surname: user.surname, email: user.email }
+  const inProgressCourses = Array.isArray(user.inProgressCourses)
+    ? user.inProgressCourses.filter((course) => (
+      course && typeof course.courseId === 'string'
+      && Number.isFinite(course.progress) && course.progress > 0 && course.progress < 100
+    )).map(({ courseId, progress }) => ({ courseId, progress }))
+    : []
+  return { id: user.id, firstName: user.firstName, surname: user.surname, email: user.email, inProgressCourses }
 }
 
 // SIGN UP: validate the form values, then add the new user to users.json.
@@ -83,7 +100,7 @@ export function signupUser({ firstName, surname, email, password, confirmPasswor
 }
 
 // LOGIN: check the saved email AND password, then return the account details.
-// This does not create a session or navigate to a page yet.
+// The request handler creates the session after credentials are verified.
 export function loginUser({ email, password }) {
   email = normalizeEmail(email)
   if (!email || typeof password !== 'string' || !password || password.length > 128) {
@@ -130,7 +147,7 @@ async function readFormData(request) {
 // Connect browser requests to the file functions while npm run dev is running.
 export async function handleAccountRequest(request, response, next) {
   const path = new URL(request.url, 'http://localhost').pathname
-  if (path !== '/api/signup' && path !== '/api/login') {
+  if (!['/api/signup', '/api/login', '/api/session', '/api/logout'].includes(path)) {
     next()
     return
   }
@@ -139,14 +156,39 @@ export async function handleAccountRequest(request, response, next) {
   response.setHeader('Cache-Control', 'no-store')
 
   try {
-    if (request.method !== 'POST') {
-      response.setHeader('Allow', 'POST')
-      throw accountError('Please submit the form using POST.', 405)
+    const method = path === '/api/session' ? 'GET' : 'POST'
+    if (request.method !== method) {
+      response.setHeader('Allow', method)
+      throw accountError(`Please use ${method} for this request.`, 405)
+    }
+
+    // Keep sessions in server memory; course progress stays in the user's saved record.
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= Date.now()) sessions.delete(token)
+    }
+    const token = sessionToken(request)
+    if (path === '/api/session') {
+      const session = sessions.get(token)
+      const user = session ? readUsers().find((entry) => entry.id === session.userId) : null
+      response.end(JSON.stringify({ user: user ? accountDetails(user) : null }))
+      return
+    }
+    if (path === '/api/logout') {
+      sessions.delete(token)
+      response.setHeader('Set-Cookie', sessionCookie(request, '', 0))
+      response.end(JSON.stringify({ message: 'Logged out.' }))
+      return
     }
 
     const values = await readFormData(request)
     const isSignup = path === '/api/signup'
     const user = isSignup ? signupUser(values) : loginUser(values)
+    if (!isSignup) {
+      sessions.delete(token)
+      const newToken = randomBytes(32).toString('hex')
+      sessions.set(newToken, { userId: user.id, expiresAt: Date.now() + sessionLifetime })
+      response.setHeader('Set-Cookie', sessionCookie(request, newToken, sessionLifetime / 1000))
+    }
     response.statusCode = isSignup ? 201 : 200
     response.end(JSON.stringify({
       message: isSignup ? 'Account created successfully. You can log in now.' : 'Login successful.',

@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import AuthHeader from '../components/AuthHeader'
 import SocialAuthButtons from '../components/SocialAuthButtons'
 
-const Login = () => {
+const Login = ({ onLogin }) => {
+  const navigate = useNavigate()
   const [message, setMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -24,9 +25,11 @@ const Login = () => {
       const result = await response.json().catch(() => null)
       if (!result) throw new Error('Login is unavailable right now. Please try again.')
       if (!response.ok) throw new Error(result.message)
+      if (!result.user) throw new Error('Login is unavailable right now. Please try again.')
 
       form.reset()
-      setMessage(result.message)
+      onLogin(result.user)
+      navigate('/home', { replace: true })
     } catch (error) {
       setMessage(error instanceof TypeError ? 'Could not connect. Please try again.' : error.message)
     } finally {

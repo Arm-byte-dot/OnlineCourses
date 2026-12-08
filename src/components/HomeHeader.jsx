@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 
-const HomeHeader = () => {
+const HomeHeader = ({ children }) => {
   return (
     <header className="home-header">
       <div className="home-brand"  aria-label="DevNest home">
@@ -20,10 +20,10 @@ const HomeHeader = () => {
         <span className="home-brand__name">DevNest</span>
       </div>
 
-      <nav className="home-auth" aria-label="Account">
+      {children || <nav className="home-auth" aria-label="Account">
         <Link className="home-auth__link" to="/login">Log in</Link>
         <Link className="home-auth__link" to="/signup">Sign up</Link>
-      </nav>
+      </nav>}
     </header>
   )
 }
